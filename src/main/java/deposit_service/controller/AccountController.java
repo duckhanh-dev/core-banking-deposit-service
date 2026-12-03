@@ -31,4 +31,35 @@ public class AccountController {
         }
         return "Balance for account " + accountNumber + ": " + balance;
     }
+
+    // 3. Deposit funds into an existing account
+    @PostMapping("/{accountNumber}/deposit")
+    public String deposit(@PathVariable String accountNumber, @RequestParam BigDecimal amount) {
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return "Error: Deposit amount must be greater than zero.";
+        }
+        BigDecimal currentBalance = accounts.get(accountNumber);
+        if (currentBalance == null) {
+            return "Error: Account " + accountNumber + " not found.";
+        }
+        BigDecimal newBalance = currentBalance.add(amount);
+        accounts.put(accountNumber, newBalance);
+        return "Success: Deposited " + amount + " to account " + accountNumber + ". New balance: " + newBalance;
+    }
+
+    // 4. Withdraw
+    @PostMapping("/{accountNumber}/withdraw")
+    public String withdraw(@PathVariable String accountNumber, @RequestParam BigDecimal amount) {
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return "Error: Withdraw amount must be greater than zero.";
+        }
+        BigDecimal currentBalance = accounts.get(accountNumber);
+        if (currentBalance == null) {
+            return "Error: Account " + accountNumber + " not found";
+        }
+        BigDecimal newBalance = currentBalance.subtract(amount);
+        accounts.put(accountNumber, newBalance);
+        return "Success: Withdrew " + amount + " from account " + accountNumber + ". New balance: " + newBalance;
+    }
+
 }
