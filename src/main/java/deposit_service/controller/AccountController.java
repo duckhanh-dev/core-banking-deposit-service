@@ -1,96 +1,123 @@
 package deposit_service.controller;
 
+import deposit_service.dto.ApiResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
 import java.math.BigDecimal;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @RestController
 @RequestMapping("/api/v1/accounts")
 public class AccountController {
 
-    // Temporary in-memory storage for accounts
-    private final Map<String, BigDecimal> accounts = new HashMap<>();
+    private final Map<String, BigDecimal> accounts = new ConcurrentHashMap<>();
 
-    // 1. Open a new deposit account
+    // 1. Create Account -> 201 Created / 400 Bad Request
     @PostMapping
-    public String createAccount(@RequestParam String accountNumber, @RequestParam BigDecimal initialBalance) {
+    public ResponseEntity<ApiResponse> createAccount(
+            @RequestParam String accountNumber,
+            @RequestParam BigDecimal initialBalance) {
         if (accounts.containsKey(accountNumber)) {
-            return "Error: Account " + accountNumber + " already exists!";
+            return ResponseEntity.badRequest()
+                    .body(new ApiResponse("ERROR", "Account already exists", accountNumber, null));
+        }
+        if (initialBalance.compareTo(BigDecimal.ZERO) < 0) {
+            return ResponseEntity.badRequest()
+                    .body(new ApiResponse("ERROR", "Initial balance cannot be negative", accountNumber, null));
         }
         accounts.put(accountNumber, initialBalance);
-        return "Success: Created account " + accountNumber + " with initial balance " + initialBalance;
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new ApiResponse("SUCCESS", "Account created", accountNumber, initialBalance));
     }
 
-    // 2. Inquiry account balance
+    // 2. Get Balance -> 200 OK / 404 Not Found
     @GetMapping("/{accountNumber}")
-    public String getBalance(@PathVariable String accountNumber) {
+    public ResponseEntity<ApiResponse> getBalance(@PathVariable String accountNumber) {
         BigDecimal balance = accounts.get(accountNumber);
         if (balance == null) {
-            return "Error: Account " + accountNumber + " not found.";
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(new ApiResponse("ERROR", "Account not found", accountNumber, null));
         }
-        return "Balance for account " + accountNumber + ": " + balance;
+        return ResponseEntity.ok(new ApiResponse("SUCCESS", "Balance retrieved", accountNumber, balance));
     }
 
-    // 3. Deposit funds into an existing account
+    // 3. Deposit -> 200 OK / 400 Bad Request / 404 Not Found
     @PostMapping("/{accountNumber}/deposit")
-    public String deposit(@PathVariable String accountNumber, @RequestParam BigDecimal amount) {
+    public ResponseEntity<ApiResponse> deposit(
+            @PathVariable String accountNumber,
+            @RequestParam BigDecimal amount) {
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-            return "Error: Deposit amount must be greater than zero.";
+            return ResponseEntity.badRequest()
+                    .body(new ApiResponse("ERROR", "Deposit amount must be greater than zero", accountNumber, null));
         }
         BigDecimal currentBalance = accounts.get(accountNumber);
         if (currentBalance == null) {
-            return "Error: Account " + accountNumber + " not found.";
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(new ApiResponse("ERROR", "Account not found", accountNumber, null));
         }
         BigDecimal newBalance = currentBalance.add(amount);
         accounts.put(accountNumber, newBalance);
-        return "Success: Deposited " + amount + " to account " + accountNumber + ". New balance: " + newBalance;
+        return ResponseEntity.ok(new ApiResponse("SUCCESS", "Deposit successful", accountNumber, newBalance));
     }
 
-    // 4. Withdraw funds from an existing account
+    // 4. Withdraw -> 200 OK / 400 Bad Request / 404 Not Found
     @PostMapping("/{accountNumber}/withdraw")
-    public String withdraw(@PathVariable String accountNumber, @RequestParam BigDecimal amount) {
+    public ResponseEntity<ApiResponse> withdraw(
+            @PathVariable String accountNumber,
+            @RequestParam BigDecimal amount) {
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-            return "Error: Withdraw amount must be greater than zero.";
+            return ResponseEntity.badRequest()
+                    .body(new ApiResponse("ERROR", "Withdrawal amount must be greater than zero", accountNumber, null));
         }
         BigDecimal currentBalance = accounts.get(accountNumber);
         if (currentBalance == null) {
-            return "Error: Account " + accountNumber + " not found";
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(new ApiResponse("ERROR", "Account not found", accountNumber, null));
+        }
+        if (currentBalance.compareTo(amount) < 0) {
+            return ResponseEntity.badRequest()
+                    .body(new ApiResponse("ERROR", "Insufficient funds", accountNumber, currentBalance));
         }
         BigDecimal newBalance = currentBalance.subtract(amount);
         accounts.put(accountNumber, newBalance);
-        return "Success: Withdrew " + amount + " from account " + accountNumber + ". New balance: " + newBalance;
+        return ResponseEntity.ok(new ApiResponse("SUCCESS", "Withdrawal successful", accountNumber, newBalance));
     }
 
-    // 5. Transfer funds between two accounts
+    // 5. Transfer -> 200 OK / 400 Bad Request / 404 Not Found
     @PostMapping("/transfer")
-    public String transfer(
+    public ResponseEntity<ApiResponse> transfer(
             @RequestParam String fromAccount,
             @RequestParam String toAccount,
             @RequestParam BigDecimal amount) {
         if (fromAccount.equals(toAccount)) {
-            return "Error: Source and destination accounts must be different.";
+            return ResponseEntity.badRequest()
+                    .body(new ApiResponse("ERROR", "Source and destination accounts must be different", fromAccount, null));
         }
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-            return "Error: Transfer amount must be greater than zero.";
+            return ResponseEntity.badRequest()
+                    .body(new ApiResponse("ERROR", "Transfer amount must be greater than zero", fromAccount, null));
         }
         BigDecimal sourceBalance = accounts.get(fromAccount);
         if (sourceBalance == null) {
-            return "Error: Source account " + fromAccount + " not found.";
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(new ApiResponse("ERROR", "Source account not found", fromAccount, null));
         }
         BigDecimal destinationBalance = accounts.get(toAccount);
         if (destinationBalance == null) {
-            return "Error: Destination account " + toAccount + " not found.";
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(new ApiResponse("ERROR", "Destination account not found", toAccount, null));
         }
         if (sourceBalance.compareTo(amount) < 0) {
-            return "Error: Insufficient funds in account " + fromAccount + ". Current balance: " + sourceBalance;
+            return ResponseEntity.badRequest()
+                    .body(new ApiResponse("ERROR", "Insufficient funds", fromAccount, sourceBalance));
         }
 
-        // Debit source and credit destination
         accounts.put(fromAccount, sourceBalance.subtract(amount));
         accounts.put(toAccount, destinationBalance.add(amount));
 
-        return "Success: Transferred " + amount + " from " + fromAccount + " to " + toAccount + ".";
+        return ResponseEntity.ok(new ApiResponse("SUCCESS", "Transferred " + amount + " to " + toAccount, fromAccount, accounts.get(fromAccount)));
     }
-
 }
